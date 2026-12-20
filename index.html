@@ -370,7 +370,21 @@
       walletLabel: 'ShopeePay / GoPay',
       walletAccount: '081288158308'
     };
+const GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxoqD-AQKWAVqYF6G1y-u5G5kB-aZAkyUUnuI4det2OYcXuT_zGmtihnY27KRwyoprQLQ/exec';
 
+async function syncOrderToGas(order, total) {
+  if (!GAS_WEBAPP_URL || GAS_WEBAPP_URL.includes('DEPLOYMENT_ID')) return;
+  try {
+    await fetch(GAS_WEBAPP_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ ...order, total })
+    });
+  } catch (err) {
+    console.warn('Gagal kirim ke Apps Script:', err);
+  }
+}
     const PRODUCTS = [
       {
         id: 'p1', name: 'Risol Mayo', category: 'Gorengan', quota: 'Sisa 6 slot',
