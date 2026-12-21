@@ -378,12 +378,20 @@ async function syncOrderToGas(order, total) {
     await fetch(GAS_WEBAPP_URL, {
       method: 'POST',
       mode: 'no-cors',
+      keepalive: true,
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ ...order, total })
     });
   } catch (err) {
     console.warn('Gagal kirim ke Apps Script:', err);
   }
+}
+
+function normalizeIndonesianPhone(value) {
+  let phone = String(value || '').replace(/\D/g, '');
+  if (phone.startsWith('0')) phone = '62' + phone.slice(1);
+  if (phone.startsWith('8')) phone = '62' + phone;
+  return phone;
 }
     const PRODUCTS = [
       {
@@ -700,14 +708,22 @@ async function syncOrderToGas(order, total) {
     document.getElementById('checkoutBtn').addEventListener('click', () => {
       if (!state.cart.length) return toast('Keranjang masih kosong');
       const buyer = document.getElementById('buyerName').value.trim() || 'Pembeli';
-      const wa = document.getElementById('buyerWa').value.trim() || '-';
+      const waInput = document.getElementById('buyerWa').value.trim();
+      const wa = normalizeIndonesianPhone(waInput);
+      if (waInput && (!/^62\d{8,13}$/.test(wa))) {
+        return toast('Format nomor WA tidak valid');
+      }
       const payMethod = document.getElementById('payMethod').value;
       const code = 'JT-' + (2001 + state.orders.length);
-      state.orders.unshift({ code, buyer, wa, payMethod, statusIndex: 0, items: [...state.cart] });
+      const order = { code, buyer, wa: wa || '-', payMethod, statusIndex: 0, items: [...state.cart] };
+      const total = order.items.reduce((sum, item) => sum + (item.price + item.fee) * item.qty, 0);
+      state.orders.unshift(order);
       state.cart = [];
       save(); renderCart(); closeOverlays();
+      syncOrderToGas(order, total);
       document.getElementById('trackCode').value = code;
       setTab('track');
+      renderTrack(code);
       toast(`Order ${code} dibuat`);
     });
 
