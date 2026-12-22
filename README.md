@@ -12,9 +12,8 @@ membatasi pembacaan/pembaruan pesanan ke UID admin.
    admin di Firebase Console. Jangan menambahkan fitur pendaftaran akun ke halaman ini.
 2. Salin konfigurasi aplikasi web Firebase dari **Project settings > Your apps** ke
    konstanta `FIREBASE_CONFIG` di `index.html`.
-3. Salin UID akun admin dari **Authentication > Users**. Ganti `ISI_UID_ADMIN` di
-   `index.html` dan `firestore.rules` dengan UID yang sama. UID bukan kata sandi,
-   tetapi hanya akun yang UID-nya cocok yang boleh membaca dan mengubah pesanan.
+3. UID akun admin saat ini sudah diisi di `index.html` dan `firestore.rules`. Jika
+   membuat akun admin berbeda, ganti UID di kedua file dengan UID baru yang sama.
 4. Buat database Cloud Firestore, lalu pasang isi `firestore.rules` lewat tab
    **Rules** di Firebase Console dan publikasikan rules tersebut.
 5. Untuk mengurangi pesanan otomatis, daftarkan aplikasi di **App Check** memakai

@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function isAdmin() {
       return request.auth != null
-        && request.auth.uid == 'ISI_UID_ADMIN';
+        && request.auth.uid == '1lXjefMu2JR1JF69YN0wzd0xjoZ2';
     }
 
     function hasValidOrderShape(orderId) {
