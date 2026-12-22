@@ -10,7 +10,7 @@ membatasi pembacaan/pembaruan pesanan ke UID admin.
 
 1. Buat project Firebase, aktifkan **Authentication > Email/Password** dan buat akun
    admin di Firebase Console. Jangan menambahkan fitur pendaftaran akun ke halaman ini.
-2. Salin konfigurasi aplikasi web Firebase dari **Project settings > Your apps** ke
+2. Konfigurasi aplikasi web Firebase project `jastip-takjil` sudah dimasukkan ke
    konstanta `FIREBASE_CONFIG` di `index.html`.
 3. UID akun admin saat ini sudah diisi di `index.html` dan `firestore.rules`. Jika
    membuat akun admin berbeda, ganti UID di kedua file dengan UID baru yang sama.
