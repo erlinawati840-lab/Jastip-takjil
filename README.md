@@ -23,12 +23,15 @@ membatasi pembacaan/pembaruan pesanan ke UID admin.
    akun lain: akun tersebut tidak boleh bisa membaca daftar pesanan atau mengubah
    status.
 
+Menu katalog dapat ditambah, diedit, dan dihapus dari halaman `#admin` setelah login.
+Data menu tersimpan di koleksi Firestore `menuItems` dan dapat dibaca pelanggan.
+
 SDK Firebase dimuat dari CDN versi yang dipatok di `index.html`. Konfigurasi web
 Firebase bukan rahasia; **jangan pernah menaruh service-account key atau kata sandi
 admin di HTML**. Rules Firestore adalah batas keamanan yang sebenarnya. Kode pesanan
-dibuat acak agar akses pelacakan customer berfungsi sebagai tautan/kode rahasia;
-jangan membagikan kode tersebut ke orang lain. Data lama di `localStorage` tidak
-otomatis dipindahkan ke Firestore.
+dibuat acak sepanjang 8 karakter agar mudah disalin dan dibagikan. Pesanan lama dengan
+kode 32 karakter tetap dapat dilacak; jangan membagikan kode pesanan ke pihak yang tidak
+perlu. Data lama di `localStorage` tidak otomatis dipindahkan ke Firestore.
 
 Sebelum menerima pesanan nyata, aktifkan Firebase App Check untuk membantu mengurangi
 spam. Paket gratis Firebase memiliki batas pemakaian; pantau pemakaian di Firebase

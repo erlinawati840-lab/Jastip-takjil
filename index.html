@@ -234,6 +234,16 @@
     .admin-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .admin-status { display: flex; gap: 6px; align-items: center; }
     .admin-status select { min-width: 170px; }
+    .admin-menu { margin-top: 18px; }
+    .admin-menu-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+    .admin-menu-form label { display: grid; gap: 5px; font-size: .82rem; font-weight: 700; }
+    .admin-menu-form .wide { grid-column: span 2; }
+    .admin-menu-list { overflow-x: auto; margin-top: 12px; }
+    .admin-menu-list table { min-width: 760px; }
+    @media (max-width: 820px) {
+      .admin-menu-form { grid-template-columns: 1fr; }
+      .admin-menu-form .wide { grid-column: auto; }
+    }
     .admin-mode .sidebar,
     .admin-mode .topbar,
     .admin-mode .mobile-nav { display: none !important; }
@@ -342,6 +352,45 @@
               </form>
               <div class="admin-message muted" id="adminMessage" role="status" aria-live="polite"></div>
               <div class="hidden" id="adminDashboard">
+                <section class="admin-menu">
+                  <h3 style="margin:0;">Kelola Menu</h3>
+                  <form class="admin-menu-form" id="adminMenuForm">
+                    <input type="hidden" id="menuDocumentId" />
+                    <label class="wide">Nama menu
+                      <input class="field" id="menuName" maxlength="80" required placeholder="Contoh: Risol Mayo" />
+                    </label>
+                    <label>Kategori
+                      <input class="field" id="menuCategory" maxlength="40" required placeholder="Gorengan" />
+                    </label>
+                    <label>Supplier
+                      <select class="field" id="menuSupplier" required>
+                        <option value="s1">Lapak Bu Sari</option>
+                        <option value="s2">Dapur Mba Ani</option>
+                        <option value="s3">Kedai Es Berkah</option>
+                      </select>
+                    </label>
+                    <label>Harga
+                      <input class="field" id="menuPrice" type="number" min="1" max="1000000" required placeholder="5000" />
+                    </label>
+                    <label>Biaya fee
+                      <input class="field" id="menuFee" type="number" min="0" max="100000" required value="0" />
+                    </label>
+                    <label>Estimasi siap
+                      <input class="field" id="menuEta" maxlength="30" required placeholder="16.00 WIB" />
+                    </label>
+                    <label>Kuota
+                      <input class="field" id="menuQuota" maxlength="40" required placeholder="Sisa 6 slot" />
+                    </label>
+                    <label>Ikon
+                      <input class="field" id="menuIcon" maxlength="8" placeholder="🥟" />
+                    </label>
+                    <div style="grid-column:1/-1; display:flex; gap:8px;">
+                      <button class="btn sm" id="saveMenuBtn" type="submit">Tambah Menu</button>
+                      <button class="btn outline sm hidden" id="cancelMenuEditBtn" type="button">Batal Edit</button>
+                    </div>
+                  </form>
+                  <div class="admin-menu-list" id="adminMenuList"></div>
+                </section>
                 <div class="admin-orders" id="adminOrders"></div>
               </div>
             </div>
@@ -421,7 +470,7 @@ function normalizeIndonesianPhone(value) {
   if (phone.startsWith('8')) phone = '62' + phone;
   return phone;
 }
-    const PRODUCTS = [
+    const DEFAULT_PRODUCTS = [
       {
         id: 'p1', name: 'Risol Mayo', category: 'Gorengan', quota: 'Sisa 6 slot',
         offers: [
@@ -442,6 +491,10 @@ function normalizeIndonesianPhone(value) {
         ]
       }
     ];
+    let PRODUCTS = DEFAULT_PRODUCTS.map(product => ({
+      ...product,
+      offers: product.offers.map(offer => ({ ...offer }))
+    }));
 
     const FIREBASE_CONFIG = {
       apiKey: 'AIzaSyDlKWHzmE3bB1kB9Di1HJeIOEhT_z4zeFo',
@@ -553,6 +606,91 @@ function normalizeIndonesianPhone(value) {
           Number.isFinite(Number(item.fee)));
     }
 
+    async function loadCatalogFromFirestore() {
+      if (!db) return;
+      try {
+        const snapshot = await db.collection('menuItems').orderBy('createdAt', 'desc').get();
+        if (!snapshot.empty) {
+          PRODUCTS = snapshot.docs.map(doc => {
+            const menu = doc.data();
+            const offerId = `o-${doc.id}`;
+            return {
+              id: doc.id,
+              name: menu.name,
+              category: menu.category,
+              quota: menu.quota,
+              icon: menu.icon || '',
+              offers: [{
+                id: offerId,
+                supplierId: menu.supplierId,
+                price: Number(menu.price),
+                fee: Number(menu.fee),
+                eta: menu.eta
+              }]
+            };
+          });
+          renderFilters();
+          renderCatalog();
+          if (auth && auth.currentUser && auth.currentUser.uid === ADMIN_UID) renderAdminMenuList();
+        }
+      } catch (error) {
+        console.error('Gagal memuat katalog:', error);
+      }
+    }
+
+    function resetMenuForm() {
+      document.getElementById('adminMenuForm').reset();
+      document.getElementById('menuDocumentId').value = '';
+      document.getElementById('menuFee').value = '0';
+      document.getElementById('saveMenuBtn').textContent = 'Tambah Menu';
+      document.getElementById('cancelMenuEditBtn').classList.add('hidden');
+    }
+
+    async function renderAdminMenuList() {
+      if (!db || !auth.currentUser || auth.currentUser.uid !== ADMIN_UID) return;
+      const list = document.getElementById('adminMenuList');
+      list.innerHTML = '<p class="muted">Memuat menu...</p>';
+      try {
+        const snapshot = await db.collection('menuItems').orderBy('createdAt', 'desc').get();
+        list.innerHTML = snapshot.empty
+          ? '<p class="muted">Belum ada menu. Menu bawaan masih ditampilkan di katalog.</p>'
+          : `<table>
+              <thead><tr><th>Menu</th><th>Kategori</th><th>Supplier</th><th>Harga</th><th>Fee</th><th>Kuota</th><th>Aksi</th></tr></thead>
+              <tbody>${snapshot.docs.map(doc => {
+                const menu = doc.data();
+                return `<tr>
+                  <td><strong>${escapeHtml(menu.name)}</strong><br><span class="muted">${escapeHtml(menu.eta)}</span></td>
+                  <td>${escapeHtml(menu.category)}</td>
+                  <td>${escapeHtml(SUPPLIERS[menu.supplierId] || menu.supplierId)}</td>
+                  <td>${fmt(Number(menu.price) + Number(menu.fee))}</td>
+                  <td>${fmt(Number(menu.fee))}</td>
+                  <td>${escapeHtml(menu.quota)}</td>
+                  <td><div class="admin-actions">
+                    <button class="btn outline sm" type="button" data-edit-menu="${escapeHtml(doc.id)}">Edit</button>
+                    <button class="btn sm" type="button" data-delete-menu="${escapeHtml(doc.id)}">Hapus</button>
+                  </div></td>
+                </tr>`;
+              }).join('')}</tbody>
+            </table>`;
+      } catch (error) {
+        console.error('Gagal memuat daftar menu admin:', error);
+        list.innerHTML = '<p class="admin-message error">Daftar menu gagal dimuat.</p>';
+      }
+    }
+
+    const SHORT_ORDER_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    function generateShortOrderCode() {
+      const random = new Uint8Array(8);
+      crypto.getRandomValues(random);
+      return 'JT-' + Array.from(random, value =>
+        SHORT_ORDER_ALPHABET[value % SHORT_ORDER_ALPHABET.length]
+      ).join('');
+    }
+
+    function isTrackableOrderCode(code) {
+      return /^JT-[A-HJ-NP-Z2-9]{8}$/.test(code) || /^JT-[A-F0-9]{32}$/.test(code);
+    }
+
     function renderFilters() {
       const cats = ['Semua', ...new Set(PRODUCTS.map(p => p.category))];
       document.getElementById('categoryChips').innerHTML = cats.map(c =>
@@ -578,13 +716,13 @@ function normalizeIndonesianPhone(value) {
         return `
           <article class="card">
             <div class="row-between">
-              <span class="badge">${p.category}</span>
-              <span class="badge amber">${p.quota}</span>
+              <span class="badge">${escapeHtml(p.category)}</span>
+              <span class="badge amber">${escapeHtml(p.quota)}</span>
             </div>
             <div class="menu-head">
-              <div class="menu-icon" aria-hidden="true">${ICONS[p.id] || '🍱'}</div>
+              <div class="menu-icon" aria-hidden="true">${escapeHtml(p.icon || ICONS[p.id] || '🍱')}</div>
               <div>
-                <strong>${p.name}</strong>
+                <strong>${escapeHtml(p.name)}</strong>
                 <div class="muted">${p.offers.length} supplier tersedia</div>
               </div>
             </div>
@@ -603,7 +741,7 @@ function normalizeIndonesianPhone(value) {
     window.openOfferModal = function(pid) {
       modalProduct = PRODUCTS.find(p => p.id === pid);
       selectedOfferId = modalProduct.offers[0].id;
-      document.getElementById('modalTitle').textContent = `${ICONS[pid] || '🍱'} ${modalProduct.name}`;
+      document.getElementById('modalTitle').textContent = `${modalProduct.icon || ICONS[pid] || '🍱'} ${modalProduct.name}`;
       document.getElementById('offerNote').value = '';
       renderOfferOptions();
       document.getElementById('backdrop').classList.add('open');
@@ -615,7 +753,7 @@ function normalizeIndonesianPhone(value) {
         <div class="offer-option ${o.id === selectedOfferId ? 'selected' : ''}" onclick="selectOffer('${o.id}')">
           <div>
             <strong>${SUPPLIERS[o.supplierId]}</strong>
-            <div class="muted">Ready ${o.eta} • Fee ${fmt(o.fee)}</div>
+            <div class="muted">Ready ${escapeHtml(o.eta)} • Fee ${fmt(o.fee)}</div>
           </div>
           <strong>${fmt(o.price + o.fee)}</strong>
         </div>
@@ -703,7 +841,7 @@ function normalizeIndonesianPhone(value) {
 
     window.copyWaMessage = async function(code) {
       let order = state.orders.find(o => o.code === code);
-      if (!order && db && /^JT-[A-F0-9]{32}$/.test(code)) {
+      if (!order && db && isTrackableOrderCode(code)) {
         try {
           const remoteOrder = await db.collection('orders').doc(code).get();
           if (remoteOrder.exists) order = remoteOrder.data();
@@ -727,7 +865,7 @@ function normalizeIndonesianPhone(value) {
         return;
       }
       let order = null;
-      if (db && /^JT-[A-F0-9]{32}$/.test(key)) {
+      if (db && isTrackableOrderCode(key)) {
         try {
           const remoteOrder = await db.collection('orders').doc(key).get();
           if (remoteOrder.exists) order = remoteOrder.data();
@@ -836,12 +974,23 @@ function normalizeIndonesianPhone(value) {
         return toast('Format nomor WA tidak valid');
       }
       const payMethod = document.getElementById('payMethod').value;
-      const code = 'JT-' + crypto.randomUUID().replace(/-/g, '').toUpperCase();
-      const order = { code, buyer, wa: wa || '-', payMethod, statusIndex: 0, items: [...state.cart] };
-      const total = order.items.reduce((sum, item) => sum + (item.price + item.fee) * item.qty, 0);
       const checkoutBtn = document.getElementById('checkoutBtn');
       checkoutBtn.disabled = true;
       try {
+        let code;
+        let codeAvailable = false;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          code = generateShortOrderCode();
+          const codeDoc = await db.collection('orders').doc(code).get();
+          if (!codeDoc.exists) {
+            codeAvailable = true;
+            break;
+          }
+        }
+        if (!codeAvailable) throw new Error('Kode pesanan habis dicoba. Silakan coba lagi.');
+
+        const order = { code, buyer, wa: wa || '-', payMethod, statusIndex: 0, items: [...state.cart] };
+        const total = order.items.reduce((sum, item) => sum + (item.price + item.fee) * item.qty, 0);
         await db.collection('orders').doc(code).set({
           ...order,
           total,
@@ -887,6 +1036,98 @@ function normalizeIndonesianPhone(value) {
         button.disabled = false;
       }
     });
+
+    document.getElementById('adminMenuForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!db || !auth.currentUser || auth.currentUser.uid !== ADMIN_UID) return;
+      const name = document.getElementById('menuName').value.trim();
+      const category = document.getElementById('menuCategory').value.trim();
+      const supplierId = document.getElementById('menuSupplier').value;
+      const price = Number(document.getElementById('menuPrice').value);
+      const fee = Number(document.getElementById('menuFee').value);
+      const eta = document.getElementById('menuEta').value.trim();
+      const quota = document.getElementById('menuQuota').value.trim();
+      const icon = document.getElementById('menuIcon').value.trim();
+      if (!name || !category || !eta || !quota || !Number.isFinite(price) || price < 1 || fee < 0) {
+        return setAdminMessage('Lengkapi data menu dengan nilai yang valid.', true);
+      }
+
+      const menuDocumentId = document.getElementById('menuDocumentId').value;
+      const button = document.getElementById('saveMenuBtn');
+      button.disabled = true;
+      try {
+        const menuData = {
+          name, category, supplierId, price, fee, eta, quota, icon,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+        if (menuDocumentId) {
+          await db.collection('menuItems').doc(menuDocumentId).set(menuData, { merge: true });
+          setAdminMessage('Menu berhasil diperbarui.');
+        } else {
+          const menuDocument = db.collection('menuItems').doc();
+          await menuDocument.set({
+            ...menuData,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          setAdminMessage('Menu berhasil ditambahkan.');
+        }
+        resetMenuForm();
+        await renderAdminMenuList();
+        await loadCatalogFromFirestore();
+      } catch (error) {
+        console.error('Gagal menyimpan menu:', error);
+        setAdminMessage('Menu gagal disimpan. Periksa koneksi dan Firestore Rules.', true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    document.getElementById('adminMenuList').addEventListener('click', async event => {
+      if (!db || !auth.currentUser || auth.currentUser.uid !== ADMIN_UID) return;
+      const editButton = event.target.closest('[data-edit-menu]');
+      const deleteButton = event.target.closest('[data-delete-menu]');
+      if (editButton) {
+        try {
+          const snapshot = await db.collection('menuItems').doc(editButton.dataset.editMenu).get();
+          if (!snapshot.exists) return;
+          const menu = snapshot.data();
+          document.getElementById('menuDocumentId').value = editButton.dataset.editMenu;
+          document.getElementById('menuName').value = menu.name || '';
+          document.getElementById('menuCategory').value = menu.category || '';
+          document.getElementById('menuSupplier').value = menu.supplierId || 's1';
+          document.getElementById('menuPrice').value = menu.price || '';
+          document.getElementById('menuFee').value = menu.fee ?? 0;
+          document.getElementById('menuEta').value = menu.eta || '';
+          document.getElementById('menuQuota').value = menu.quota || '';
+          document.getElementById('menuIcon').value = menu.icon || '';
+          document.getElementById('saveMenuBtn').textContent = 'Simpan Perubahan';
+          document.getElementById('cancelMenuEditBtn').classList.remove('hidden');
+          document.getElementById('menuName').focus();
+        } catch (error) {
+          console.error('Gagal mengambil data menu:', error);
+          setAdminMessage('Data menu gagal dimuat.', true);
+        }
+      }
+      if (deleteButton && confirm('Hapus menu ini dari katalog?')) {
+        try {
+          await db.collection('menuItems').doc(deleteButton.dataset.deleteMenu).delete();
+          const remainingSnapshot = await db.collection('menuItems').get();
+          if (remainingSnapshot.empty) {
+            PRODUCTS = [];
+            renderFilters();
+            renderCatalog();
+          }
+          setAdminMessage('Menu berhasil dihapus.');
+          await renderAdminMenuList();
+          await loadCatalogFromFirestore();
+        } catch (error) {
+          console.error('Gagal menghapus menu:', error);
+          setAdminMessage('Menu gagal dihapus.', true);
+        }
+      }
+    });
+
+    document.getElementById('cancelMenuEditBtn').addEventListener('click', resetMenuForm);
 
     async function loadAdminOrders() {
       if (!db || !auth.currentUser || auth.currentUser.uid !== ADMIN_UID) return;
@@ -965,6 +1206,7 @@ function normalizeIndonesianPhone(value) {
         firebase.initializeApp(FIREBASE_CONFIG);
         auth = firebase.auth();
         db = firebase.firestore();
+        loadCatalogFromFirestore();
         if (APP_CHECK_SITE_KEY !== 'ISI_RECAPTCHA_SITE_KEY') {
           firebase.appCheck().activate(APP_CHECK_SITE_KEY, true);
         }
@@ -984,6 +1226,8 @@ function normalizeIndonesianPhone(value) {
           showAdminDashboard(true);
           setAdminMessage('Login admin berhasil.');
           loadAdminOrders();
+          renderAdminMenuList();
+          loadCatalogFromFirestore();
         });
       } catch (error) {
         console.error('Firebase gagal diinisialisasi:', error);

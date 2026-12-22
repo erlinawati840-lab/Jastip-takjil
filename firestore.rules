@@ -14,7 +14,7 @@ service cloud.firestore {
           'code', 'buyer', 'wa', 'payMethod', 'statusIndex', 'items', 'total', 'createdAt'
         ])
         && request.resource.data.code == orderId
-        && orderId.matches('JT-[A-F0-9]{32}')
+        && (orderId.matches('JT-[A-HJ-NP-Z2-9]{8}') || orderId.matches('JT-[A-F0-9]{32}'))
         && request.resource.data.buyer is string
         && request.resource.data.buyer.size() >= 1
         && request.resource.data.buyer.size() <= 80
@@ -31,9 +31,42 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
     }
 
+    function hasValidMenuShape() {
+      return request.resource.data.keys().hasAll([
+          'name', 'category', 'supplierId', 'price', 'fee', 'eta', 'quota', 'icon'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'name', 'category', 'supplierId', 'price', 'fee', 'eta', 'quota', 'icon',
+          'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.category is string
+        && request.resource.data.category.size() >= 1
+        && request.resource.data.category.size() <= 40
+        && request.resource.data.supplierId in ['s1', 's2', 's3']
+        && request.resource.data.price is number
+        && request.resource.data.price >= 1
+        && request.resource.data.price <= 1000000
+        && request.resource.data.fee is number
+        && request.resource.data.fee >= 0
+        && request.resource.data.fee <= 100000
+        && request.resource.data.eta is string
+        && request.resource.data.eta.size() >= 1
+        && request.resource.data.eta.size() <= 30
+        && request.resource.data.quota is string
+        && request.resource.data.quota.size() >= 1
+        && request.resource.data.quota.size() <= 40
+        && request.resource.data.icon is string
+        && request.resource.data.icon.size() <= 8;
+    }
+
     match /orders/{orderId} {
       allow create: if hasValidOrderShape(orderId);
-      allow get: if isAdmin() || orderId.matches('JT-[A-F0-9]{32}');
+      allow get: if isAdmin()
+        || orderId.matches('JT-[A-HJ-NP-Z2-9]{8}')
+        || orderId.matches('JT-[A-F0-9]{32}');
       allow list: if isAdmin();
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
@@ -42,6 +75,12 @@ service cloud.firestore {
         && request.resource.data.statusIndex >= 0
         && request.resource.data.statusIndex <= 3;
       allow delete: if false;
+    }
+
+    match /menuItems/{menuId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && hasValidMenuShape();
+      allow delete: if isAdmin();
     }
   }
 }
