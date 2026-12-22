@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.uid == 'ISI_UID_ADMIN';
+    }
+
+    function hasValidOrderShape(orderId) {
+      return request.resource.data.keys().hasAll([
+          'code', 'buyer', 'wa', 'payMethod', 'statusIndex', 'items', 'total', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'code', 'buyer', 'wa', 'payMethod', 'statusIndex', 'items', 'total', 'createdAt'
+        ])
+        && request.resource.data.code == orderId
+        && orderId.matches('JT-[A-F0-9]{32}')
+        && request.resource.data.buyer is string
+        && request.resource.data.buyer.size() >= 1
+        && request.resource.data.buyer.size() <= 80
+        && request.resource.data.wa is string
+        && request.resource.data.wa.size() <= 16
+        && request.resource.data.payMethod in ['Mandiri', 'Antarbank', 'E-Wallet']
+        && request.resource.data.statusIndex == 0
+        && request.resource.data.items is list
+        && request.resource.data.items.size() >= 1
+        && request.resource.data.items.size() <= 20
+        && request.resource.data.total is number
+        && request.resource.data.total > 0
+        && request.resource.data.total <= 100000000
+        && request.resource.data.createdAt == request.time;
+    }
+
+    match /orders/{orderId} {
+      allow create: if hasValidOrderShape(orderId);
+      allow get: if isAdmin() || orderId.matches('JT-[A-F0-9]{32}');
+      allow list: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['statusIndex', 'updatedAt'])
+        && request.resource.data.statusIndex is int
+        && request.resource.data.statusIndex >= 0
+        && request.resource.data.statusIndex <= 3;
+      allow delete: if false;
+    }
+  }
+}
