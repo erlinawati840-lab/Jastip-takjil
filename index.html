@@ -226,6 +226,19 @@
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     .hidden { display: none !important; }
+    .admin-orders { overflow-x: auto; margin-top: 16px; }
+    .admin-orders table { min-width: 760px; }
+    .admin-message { margin-top: 12px; }
+    .admin-message.error { color: #b91c1c; }
+    .admin-login { max-width: 440px; display: grid; gap: 12px; }
+    .admin-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .admin-status { display: flex; gap: 6px; align-items: center; }
+    .admin-status select { min-width: 170px; }
+    .admin-mode .sidebar,
+    .admin-mode .topbar,
+    .admin-mode .mobile-nav { display: none !important; }
+    .admin-mode .app-shell { grid-template-columns: 1fr; }
+    .admin-mode .content { max-width: 1180px; }
 
     /* Mobile */
     .mobile-nav { display: none; }
@@ -260,8 +273,8 @@
         <button class="nav-item" data-tab="track"><span>📦 Cek Pesanan</span></button>
       </nav>
       <div class="sidebar-foot">
-        <div><strong>Mode Demo Lokal</strong></div>
-        <div>Pesanan tersimpan di browser ini.</div>
+        <div><strong>Pesanan Online</strong></div>
+        <div>Pesanan tersimpan di Firebase.</div>
       </div>
     </aside>
 
@@ -299,12 +312,40 @@
               <button class="btn outline sm" id="copyCodeBtn" type="button">Salin Kode</button>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; max-width:440px;">
-              <input class="field" id="trackCode" value="JT-2001" placeholder="Contoh: JT-2001" />
+              <input class="field" id="trackCode" placeholder="Masukkan kode pesanan" />
               <button class="btn" id="trackBtn" type="button">Cari</button>
             </div>
             <div id="trackResult" style="margin-top:16px;"></div>
           </div>
         </section>
+
+          <section id="view-admin" class="hidden">
+            <div class="panel">
+              <div class="row-between">
+                <div>
+                  <h2 style="margin:0; font-size:1.1rem;">Admin Pesanan</h2>
+                  <div class="muted">Halaman ini hanya untuk akun admin yang terdaftar.</div>
+                </div>
+                <div class="admin-actions">
+                  <button class="btn outline sm hidden" id="refreshOrdersBtn" type="button">Muat Ulang</button>
+                  <button class="btn ghost sm hidden" id="signOutBtn" type="button">Keluar</button>
+                </div>
+              </div>
+              <form class="admin-login" id="adminLoginForm" style="margin-top:16px;">
+                <label>Email admin
+                  <input class="field" id="adminEmail" type="email" autocomplete="username" required />
+                </label>
+                <label>Kata sandi
+                  <input class="field" id="adminPassword" type="password" autocomplete="current-password" required />
+                </label>
+                <button class="btn" id="adminLoginBtn" type="submit">Masuk sebagai Admin</button>
+              </form>
+              <div class="admin-message muted" id="adminMessage" role="status" aria-live="polite"></div>
+              <div class="hidden" id="adminDashboard">
+                <div class="admin-orders" id="adminOrders"></div>
+              </div>
+            </div>
+          </section>
       </main>
     </div>
   </div>
@@ -355,6 +396,10 @@
 
   <div class="toast" id="toast"></div>
 
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-check-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
   <script>
     const KEY = 'jastip_takjil_ui_v3';
     const STEPS = ['Menunggu Bayar', 'Sedang Dibelikan', 'Siap Diambil / Diantar', 'Selesai'];
@@ -370,23 +415,6 @@
       walletLabel: 'ShopeePay / GoPay',
       walletAccount: '081288158308'
     };
-const GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxoqD-AQKWAVqYF6G1y-u5G5kB-aZAkyUUnuI4det2OYcXuT_zGmtihnY27KRwyoprQLQ/exec';
-
-async function syncOrderToGas(order, total) {
-  if (!GAS_WEBAPP_URL || GAS_WEBAPP_URL.includes('DEPLOYMENT_ID')) return;
-  try {
-    await fetch(GAS_WEBAPP_URL, {
-      method: 'POST',
-      mode: 'no-cors',
-      keepalive: true,
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ ...order, total })
-    });
-  } catch (err) {
-    console.warn('Gagal kirim ke Apps Script:', err);
-  }
-}
-
 function normalizeIndonesianPhone(value) {
   let phone = String(value || '').replace(/\D/g, '');
   if (phone.startsWith('0')) phone = '62' + phone.slice(1);
@@ -415,15 +443,17 @@ function normalizeIndonesianPhone(value) {
       }
     ];
 
-    const DEFAULT_ORDERS = [
-      {
-        code: 'JT-2001', buyer: 'Rina', wa: '081122334455', payMethod: 'Mandiri', statusIndex: 0,
-        items: [
-          { name: 'Risol Mayo', supplierId: 's1', supplier: 'Lapak Bu Sari', qty: 2, price: 5000, fee: 1000, note: '' },
-          { name: 'Es Buah Segar', supplierId: 's3', supplier: 'Kedai Es Berkah', qty: 1, price: 12000, fee: 1500, note: 'Kurang manis' }
-        ]
-      }
-    ];
+    const FIREBASE_CONFIG = {
+      apiKey: 'AIzaSyDlKWHzmE3bB1kB9Di1HJeIOEhT_z4zeFo',
+      authDomain: 'jastip-takjil.firebaseapp.com',
+      projectId: 'jastip-takjil',
+      storageBucket: 'jastip-takjil.firebasestorage.app',
+      messagingSenderId: '143411254320',
+      appId: '1:143411254320:web:64bfef92ef4c136eeec9f5',
+      measurementId: 'G-YMYB3Q7LLP'
+    };
+    const ADMIN_UID = '1lXjefMu2JR1JF69YN0wzd0xjoZ2';
+    const APP_CHECK_SITE_KEY = 'ISI_RECAPTCHA_SITE_KEY';
 
     function loadState() {
       try {
@@ -431,12 +461,12 @@ function normalizeIndonesianPhone(value) {
         if (raw) {
           const parsed = JSON.parse(raw);
           return {
-            orders: Array.isArray(parsed.orders) && parsed.orders.length ? parsed.orders : DEFAULT_ORDERS,
+            orders: Array.isArray(parsed.orders) ? parsed.orders : [],
             cart: Array.isArray(parsed.cart) ? parsed.cart : []
           };
         }
       } catch (_) {}
-      return { orders: DEFAULT_ORDERS, cart: [] };
+      return { orders: [], cart: [] };
     }
 
     let state = loadState();
@@ -447,6 +477,9 @@ function normalizeIndonesianPhone(value) {
     let selectedOfferId = null;
 
     const fmt = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[char]);
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {} };
     const toast = (msg) => {
       const el = document.getElementById('toast');
@@ -461,6 +494,63 @@ function normalizeIndonesianPhone(value) {
       document.getElementById('view-catalog').classList.toggle('hidden', safeTab !== 'catalog');
       document.getElementById('view-track').classList.toggle('hidden', safeTab !== 'track');
       if (safeTab === 'track') renderTrack(document.getElementById('trackCode').value);
+    }
+
+    let auth = null;
+    let db = null;
+    let authReady = false;
+    const isFirebaseConfigured = () =>
+      FIREBASE_CONFIG.apiKey !== 'ISI_API_KEY' &&
+      FIREBASE_CONFIG.projectId !== 'ISI_PROJECT_ID' &&
+      ADMIN_UID !== 'ISI_UID_ADMIN';
+
+    function setAdminMessage(message, isError = false) {
+      const el = document.getElementById('adminMessage');
+      el.textContent = message;
+      el.classList.toggle('error', isError);
+    }
+
+    function showAdminDashboard(isVisible) {
+      document.getElementById('adminLoginForm').classList.toggle('hidden', isVisible);
+      document.getElementById('adminDashboard').classList.toggle('hidden', !isVisible);
+      document.getElementById('refreshOrdersBtn').classList.toggle('hidden', !isVisible);
+      document.getElementById('signOutBtn').classList.toggle('hidden', !isVisible);
+    }
+
+    async function renderRoute() {
+      const adminMode = window.location.hash === '#admin';
+      document.body.classList.toggle('admin-mode', adminMode);
+      document.getElementById('view-admin').classList.toggle('hidden', !adminMode);
+      if (adminMode) {
+        closeOverlays();
+        document.getElementById('view-catalog').classList.add('hidden');
+        document.getElementById('view-track').classList.add('hidden');
+      } else {
+        setTab('catalog');
+      }
+      if (!adminMode || authReady) return;
+      if (!isFirebaseConfigured() || !auth || !db) {
+        setAdminMessage('Firebase belum dikonfigurasi. Ikuti langkah di README.md sebelum memakai admin.', true);
+        showAdminDashboard(false);
+        return;
+      }
+      if (!auth.currentUser) {
+        showAdminDashboard(false);
+        setAdminMessage('Masuk menggunakan akun admin yang UID-nya terdaftar di firestore.rules.');
+      }
+    }
+
+    function safeOrderStatus(order) {
+      const index = Number(order.statusIndex);
+      return Number.isInteger(index) && index >= 0 && index < STEPS.length ? index : 0;
+    }
+
+    function hasValidOrderItems(items) {
+      return Array.isArray(items) && items.length > 0 && items.length <= 20 &&
+        items.every(item => item && typeof item === 'object' &&
+          typeof item.name === 'string' && typeof item.supplier === 'string' &&
+          Number.isFinite(Number(item.qty)) && Number.isFinite(Number(item.price)) &&
+          Number.isFinite(Number(item.fee)));
     }
 
     function renderFilters() {
@@ -549,10 +639,10 @@ function normalizeIndonesianPhone(value) {
         ? state.cart.map((item, idx) => `
           <div class="cart-card">
             <div class="row-between">
-              <strong>${item.name}</strong>
+              <strong>${escapeHtml(item.name)}</strong>
               <strong>${fmt((item.price + item.fee) * item.qty)}</strong>
             </div>
-            <div class="muted">${item.supplier}${item.note ? ' • ' + item.note : ''}</div>
+            <div class="muted">${escapeHtml(item.supplier)}${item.note ? ' • ' + escapeHtml(item.note) : ''}</div>
             <div class="row-between" style="margin-top:8px;">
               <div class="qty-box">
                 <button class="btn ghost sm" type="button" onclick="changeQty(${idx}, -1)">-</button>
@@ -611,24 +701,54 @@ function normalizeIndonesianPhone(value) {
       toast(`${label} disalin`);
     };
 
-    window.copyWaMessage = function(code) {
-      const order = state.orders.find(o => o.code === code);
+    window.copyWaMessage = async function(code) {
+      let order = state.orders.find(o => o.code === code);
+      if (!order && db && /^JT-[A-F0-9]{32}$/.test(code)) {
+        try {
+          const remoteOrder = await db.collection('orders').doc(code).get();
+          if (remoteOrder.exists) order = remoteOrder.data();
+        } catch (error) {
+          console.error('Gagal memuat pesanan untuk pesan WA:', error);
+          return toast('Rincian pesanan gagal dimuat.');
+        }
+      }
       if (!order) return;
+      if (!hasValidOrderItems(order.items)) return toast('Rincian pesanan tidak valid.');
       const total = order.items.reduce((s, i) => s + (i.price + i.fee) * i.qty, 0);
       navigator.clipboard?.writeText(buildWaMessage(order, total));
       toast('Pesan WA disalin');
     };
 
-    function renderTrack(code) {
+    async function renderTrack(code) {
       const key = (code || '').trim().toUpperCase();
-      const order = state.orders.find(o => o.code === key);
       const box = document.getElementById('trackResult');
+      if (!key) {
+        box.innerHTML = '<div class="muted">Masukkan kode pesanan untuk melihat status.</div>';
+        return;
+      }
+      let order = null;
+      if (db && /^JT-[A-F0-9]{32}$/.test(key)) {
+        try {
+          const remoteOrder = await db.collection('orders').doc(key).get();
+          if (remoteOrder.exists) order = remoteOrder.data();
+        } catch (error) {
+          console.error('Gagal memuat pesanan:', error);
+          box.textContent = 'Pesanan tidak dapat dimuat. Periksa koneksi lalu coba lagi.';
+          return;
+        }
+      }
+      if (!order) order = state.orders.find(o => o.code === key);
       if (!order) {
-        box.innerHTML = `<div class="muted">Order <strong>${key}</strong> tidak ditemukan. Coba <strong>JT-2001</strong>.</div>`;
+        box.innerHTML = `<div class="muted">Pesanan <strong>${escapeHtml(key)}</strong> tidak ditemukan.</div>`;
+        return;
+      }
+      if (!hasValidOrderItems(order.items)) {
+        box.textContent = 'Rincian pesanan tidak valid. Hubungi admin.';
         return;
       }
       const total = order.items.reduce((s, i) => s + (i.price + i.fee) * i.qty, 0);
-      const isWaitingPay = order.statusIndex === 0;
+      const statusIndex = safeOrderStatus(order);
+      const isWaitingPay = statusIndex === 0;
       const isEwallet = order.payMethod === 'E-Wallet';
       const destNumber = isEwallet ? PAYMENT_CONFIG.walletAccount : PAYMENT_CONFIG.bankAccount;
       const destLabel = isEwallet
@@ -637,19 +757,19 @@ function normalizeIndonesianPhone(value) {
 
       box.innerHTML = `
         <div class="row-between">
-          <div><strong>${order.code}</strong> • ${order.buyer} (${order.wa}) • <span class="muted">${order.payMethod || 'Mandiri'}</span></div>
-          <span class="badge amber">${STEPS[order.statusIndex]}</span>
+          <div><strong>${escapeHtml(order.code)}</strong> • ${escapeHtml(order.buyer)} (${escapeHtml(order.wa)}) • <span class="muted">${escapeHtml(order.payMethod || 'Mandiri')}</span></div>
+          <span class="badge amber">${STEPS[statusIndex]}</span>
         </div>
         <div class="timeline">
-          ${STEPS.map((st, idx) => `<div class="step ${idx <= order.statusIndex ? 'done' : ''}">${idx + 1}. ${st}</div>`).join('')}
+          ${STEPS.map((st, idx) => `<div class="step ${idx <= statusIndex ? 'done' : ''}">${idx + 1}. ${st}</div>`).join('')}
         </div>
         <table style="margin-top:14px;">
           <thead><tr><th>Menu</th><th>Supplier</th><th>Qty</th><th>Subtotal</th></tr></thead>
           <tbody>
             ${order.items.map(i => `
               <tr>
-                <td>${i.name}${i.note ? `<div class="muted">${i.note}</div>` : ''}</td>
-                <td>${i.supplier}</td>
+                <td>${escapeHtml(i.name)}${i.note ? `<div class="muted">${escapeHtml(i.note)}</div>` : ''}</td>
+                <td>${escapeHtml(i.supplier)}</td>
                 <td>${i.qty}</td>
                 <td>${fmt((i.price + i.fee) * i.qty)}</td>
               </tr>
@@ -665,11 +785,11 @@ function normalizeIndonesianPhone(value) {
             <div class="muted">
               ${order.payMethod === 'Antarbank'
                 ? 'Transfer antarbank: <strong>biaya admin ditanggung pembeli</strong> agar nominal yang masuk pas <strong>' + fmt(total) + '</strong>. Setelah kirim bukti, pesanan masuk <strong>antrean cek mutasi</strong>.'
-                : 'Transfer sesuai <strong>' + fmt(total) + '</strong> dan cantumkan kode <strong>' + order.code + '</strong>. Setelah kirim bukti, pesanan masuk <strong>antrean cek mutasi</strong>.'}
+                : 'Transfer sesuai <strong>' + fmt(total) + '</strong> dan cantumkan kode <strong>' + escapeHtml(order.code) + '</strong>. Setelah kirim bukti, pesanan masuk <strong>antrean cek mutasi</strong>.'}
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
               <button class="btn outline sm" type="button" onclick="copyAccount('${destNumber}', 'No. tujuan')">Salin Tujuan</button>
-              <button class="btn outline sm" type="button" onclick="copyWaMessage('${order.code}')">Salin Pesan WA</button>
+              <button class="btn outline sm" type="button" onclick="copyWaMessage('${escapeHtml(order.code)}')">Salin Pesan WA</button>
               <a class="btn sm" href="${buildWaLink(order, total)}" target="_blank" rel="noopener">Konfirmasi Bukti ke WA</a>
             </div>
           </div>
@@ -705,26 +825,41 @@ function normalizeIndonesianPhone(value) {
       save(); renderCart(); closeOverlays(); toast('Masuk ke keranjang');
     });
 
-    document.getElementById('checkoutBtn').addEventListener('click', () => {
+    document.getElementById('checkoutBtn').addEventListener('click', async () => {
       if (!state.cart.length) return toast('Keranjang masih kosong');
-      const buyer = document.getElementById('buyerName').value.trim() || 'Pembeli';
+      if (!db || !isFirebaseConfigured()) return toast('Pesanan online belum aktif. Admin perlu menyelesaikan setup Firebase.');
+      const buyer = document.getElementById('buyerName').value.trim();
+      if (!buyer) return toast('Nama pembeli wajib diisi');
       const waInput = document.getElementById('buyerWa').value.trim();
       const wa = normalizeIndonesianPhone(waInput);
       if (waInput && (!/^62\d{8,13}$/.test(wa))) {
         return toast('Format nomor WA tidak valid');
       }
       const payMethod = document.getElementById('payMethod').value;
-      const code = 'JT-' + (2001 + state.orders.length);
+      const code = 'JT-' + crypto.randomUUID().replace(/-/g, '').toUpperCase();
       const order = { code, buyer, wa: wa || '-', payMethod, statusIndex: 0, items: [...state.cart] };
       const total = order.items.reduce((sum, item) => sum + (item.price + item.fee) * item.qty, 0);
-      state.orders.unshift(order);
-      state.cart = [];
-      save(); renderCart(); closeOverlays();
-      syncOrderToGas(order, total);
-      document.getElementById('trackCode').value = code;
-      setTab('track');
-      renderTrack(code);
-      toast(`Order ${code} dibuat`);
+      const checkoutBtn = document.getElementById('checkoutBtn');
+      checkoutBtn.disabled = true;
+      try {
+        await db.collection('orders').doc(code).set({
+          ...order,
+          total,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        state.orders.unshift(order);
+        state.cart = [];
+        save(); renderCart(); closeOverlays();
+        document.getElementById('trackCode').value = code;
+        setTab('track');
+        await renderTrack(code);
+        toast(`Pesanan ${code} dibuat`);
+      } catch (error) {
+        console.error('Gagal menyimpan pesanan:', error);
+        toast('Pesanan gagal disimpan. Coba lagi atau hubungi admin.');
+      } finally {
+        checkoutBtn.disabled = false;
+      }
     });
 
     document.getElementById('trackBtn').addEventListener('click', () => renderTrack(document.getElementById('trackCode').value));
@@ -734,10 +869,135 @@ function normalizeIndonesianPhone(value) {
       toast(`Kode ${val} disalin`);
     });
 
+    document.getElementById('adminLoginForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!auth) return setAdminMessage('Firebase belum siap. Periksa konfigurasi dan koneksi.', true);
+      const button = document.getElementById('adminLoginBtn');
+      button.disabled = true;
+      setAdminMessage('Memeriksa akun...');
+      try {
+        await auth.signInWithEmailAndPassword(
+          document.getElementById('adminEmail').value.trim(),
+          document.getElementById('adminPassword').value
+        );
+      } catch (error) {
+        console.error('Login admin gagal:', error);
+        setAdminMessage('Login gagal. Periksa email dan kata sandi akun admin.', true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    async function loadAdminOrders() {
+      if (!db || !auth.currentUser || auth.currentUser.uid !== ADMIN_UID) return;
+      setAdminMessage('Memuat pesanan...');
+      try {
+        const snapshot = await db.collection('orders')
+          .orderBy('createdAt', 'desc')
+          .limit(100)
+          .get();
+        document.getElementById('adminOrders').innerHTML = snapshot.empty
+          ? '<p class="muted">Belum ada pesanan.</p>'
+          : `<table>
+              <thead><tr><th>Kode / Pembeli</th><th>Kontak</th><th>Rincian</th><th>Total</th><th>Status</th></tr></thead>
+              <tbody>${snapshot.docs.map(doc => {
+                const order = doc.data();
+                const status = safeOrderStatus(order);
+                const itemSummary = (Array.isArray(order.items) ? order.items : [])
+                  .filter(item => item && typeof item === 'object')
+                  .map(item =>
+                  `${escapeHtml(item.qty)}x ${escapeHtml(item.name)}${item.note ? ` (${escapeHtml(item.note)})` : ''}`
+                ).join('<br>');
+                return `<tr>
+                  <td><strong>${escapeHtml(order.code)}</strong><br>${escapeHtml(order.buyer)}</td>
+                  <td>${escapeHtml(order.wa)}<br>${escapeHtml(order.payMethod)}</td>
+                  <td>${itemSummary}</td>
+                  <td>${fmt(order.total)}</td>
+                  <td><div class="admin-status">
+                    <select class="field compact" data-status-for="${escapeHtml(doc.id)}" aria-label="Status pesanan ${escapeHtml(order.code)}">
+                      ${STEPS.map((step, index) => `<option value="${index}" ${index === status ? 'selected' : ''}>${step}</option>`).join('')}
+                    </select>
+                    <button class="btn sm" type="button" data-save-status="${escapeHtml(doc.id)}">Simpan</button>
+                  </div></td>
+                </tr>`;
+              }).join('')}</tbody>
+            </table>`;
+        setAdminMessage(`Menampilkan ${snapshot.size} pesanan terbaru.`);
+      } catch (error) {
+        console.error('Gagal memuat pesanan admin:', error);
+        setAdminMessage('Data tidak dapat dimuat. Pastikan Firestore Rules sudah dipasang dan koneksi aktif.', true);
+      }
+    }
+
+    document.getElementById('adminOrders').addEventListener('click', async event => {
+      const button = event.target.closest('[data-save-status]');
+      if (!button || !db || !auth.currentUser || auth.currentUser.uid !== ADMIN_UID) return;
+      const orderId = button.dataset.saveStatus;
+      const select = document.querySelector(`[data-status-for="${CSS.escape(orderId)}"]`);
+      if (!select) return;
+      button.disabled = true;
+      try {
+        await db.collection('orders').doc(orderId).update({
+          statusIndex: Number(select.value),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        await loadAdminOrders();
+      } catch (error) {
+        console.error('Gagal memperbarui status:', error);
+        setAdminMessage('Status gagal diperbarui. Periksa Firestore Rules dan coba lagi.', true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    document.getElementById('refreshOrdersBtn').addEventListener('click', loadAdminOrders);
+    document.getElementById('signOutBtn').addEventListener('click', async () => {
+      try {
+        await auth.signOut();
+      } catch (error) {
+        console.error('Gagal keluar:', error);
+        setAdminMessage('Gagal keluar dari akun. Coba lagi.', true);
+      }
+    });
+
+    if (isFirebaseConfigured() && window.firebase) {
+      try {
+        firebase.initializeApp(FIREBASE_CONFIG);
+        auth = firebase.auth();
+        db = firebase.firestore();
+        if (APP_CHECK_SITE_KEY !== 'ISI_RECAPTCHA_SITE_KEY') {
+          firebase.appCheck().activate(APP_CHECK_SITE_KEY, true);
+        }
+        auth.onAuthStateChanged(user => {
+          authReady = true;
+          if (!user) {
+            showAdminDashboard(false);
+            setAdminMessage('Masuk menggunakan akun admin yang UID-nya terdaftar di firestore.rules.');
+            return;
+          }
+          if (user.uid !== ADMIN_UID) {
+            auth.signOut().catch(error => console.error('Gagal menutup sesi non-admin:', error));
+            showAdminDashboard(false);
+            setAdminMessage('Akun ini tidak memiliki akses admin.', true);
+            return;
+          }
+          showAdminDashboard(true);
+          setAdminMessage('Login admin berhasil.');
+          loadAdminOrders();
+        });
+      } catch (error) {
+        console.error('Firebase gagal diinisialisasi:', error);
+        setAdminMessage('Firebase gagal diinisialisasi. Periksa konfigurasi pada index.html.', true);
+      }
+    }
+
+    document.getElementById('trackCode').value = '';
+    window.addEventListener('hashchange', renderRoute);
+    renderRoute();
     renderFilters();
     renderCatalog();
     renderCart();
-    renderTrack('JT-2001');
+    renderTrack('');
   </script>
 </body>
 </html>
