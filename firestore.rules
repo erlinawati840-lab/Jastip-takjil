@@ -6,28 +6,115 @@ service cloud.firestore {
         && request.auth.uid == '1lXjefMu2JR1JF69YN0wzd0xjoZ2';
     }
 
+    function hasValidOrderItem(item) {
+      return item is map
+        && item.keys().hasAll([
+          'offerId', 'name', 'supplierId', 'supplier', 'price', 'fee', 'qty', 'note'
+        ])
+        && item.keys().hasOnly([
+          'offerId', 'name', 'supplierId', 'supplier', 'price', 'fee', 'qty', 'note'
+        ])
+        && item.offerId is string
+        && item.offerId.size() >= 1
+        && item.offerId.size() <= 100
+        && item.name is string
+        && item.name.size() >= 1
+        && item.name.size() <= 80
+        && item.supplierId in ['s1', 's2', 's3']
+        && (
+          (item.supplierId == 's1' && item.supplier == 'Lapak Bu Sari')
+          || (item.supplierId == 's2' && item.supplier == 'Dapur Mba Ani')
+          || (item.supplierId == 's3' && item.supplier == 'Kedai Es Berkah')
+        )
+        && item.price is number
+        && item.price >= 1
+        && item.price <= 1000000
+        && item.fee is number
+        && item.fee >= 0
+        && item.fee <= 100000
+        && item.qty is int
+        && item.qty >= 1
+        && item.qty <= 99
+        && item.note is string
+        && item.note.size() <= 200;
+    }
+
+    function hasValidOrderItems(items) {
+      return items is list
+        && items.size() >= 1
+        && items.size() <= 20
+        && (items.size() < 1 || hasValidOrderItem(items[0]))
+        && (items.size() < 2 || hasValidOrderItem(items[1]))
+        && (items.size() < 3 || hasValidOrderItem(items[2]))
+        && (items.size() < 4 || hasValidOrderItem(items[3]))
+        && (items.size() < 5 || hasValidOrderItem(items[4]))
+        && (items.size() < 6 || hasValidOrderItem(items[5]))
+        && (items.size() < 7 || hasValidOrderItem(items[6]))
+        && (items.size() < 8 || hasValidOrderItem(items[7]))
+        && (items.size() < 9 || hasValidOrderItem(items[8]))
+        && (items.size() < 10 || hasValidOrderItem(items[9]))
+        && (items.size() < 11 || hasValidOrderItem(items[10]))
+        && (items.size() < 12 || hasValidOrderItem(items[11]))
+        && (items.size() < 13 || hasValidOrderItem(items[12]))
+        && (items.size() < 14 || hasValidOrderItem(items[13]))
+        && (items.size() < 15 || hasValidOrderItem(items[14]))
+        && (items.size() < 16 || hasValidOrderItem(items[15]))
+        && (items.size() < 17 || hasValidOrderItem(items[16]))
+        && (items.size() < 18 || hasValidOrderItem(items[17]))
+        && (items.size() < 19 || hasValidOrderItem(items[18]))
+        && (items.size() < 20 || hasValidOrderItem(items[19]));
+    }
+
+    function orderItemsTotal(items) {
+      return (items.size() > 0 ? (items[0].price + items[0].fee) * items[0].qty : 0)
+        + (items.size() > 1 ? (items[1].price + items[1].fee) * items[1].qty : 0)
+        + (items.size() > 2 ? (items[2].price + items[2].fee) * items[2].qty : 0)
+        + (items.size() > 3 ? (items[3].price + items[3].fee) * items[3].qty : 0)
+        + (items.size() > 4 ? (items[4].price + items[4].fee) * items[4].qty : 0)
+        + (items.size() > 5 ? (items[5].price + items[5].fee) * items[5].qty : 0)
+        + (items.size() > 6 ? (items[6].price + items[6].fee) * items[6].qty : 0)
+        + (items.size() > 7 ? (items[7].price + items[7].fee) * items[7].qty : 0)
+        + (items.size() > 8 ? (items[8].price + items[8].fee) * items[8].qty : 0)
+        + (items.size() > 9 ? (items[9].price + items[9].fee) * items[9].qty : 0)
+        + (items.size() > 10 ? (items[10].price + items[10].fee) * items[10].qty : 0)
+        + (items.size() > 11 ? (items[11].price + items[11].fee) * items[11].qty : 0)
+        + (items.size() > 12 ? (items[12].price + items[12].fee) * items[12].qty : 0)
+        + (items.size() > 13 ? (items[13].price + items[13].fee) * items[13].qty : 0)
+        + (items.size() > 14 ? (items[14].price + items[14].fee) * items[14].qty : 0)
+        + (items.size() > 15 ? (items[15].price + items[15].fee) * items[15].qty : 0)
+        + (items.size() > 16 ? (items[16].price + items[16].fee) * items[16].qty : 0)
+        + (items.size() > 17 ? (items[17].price + items[17].fee) * items[17].qty : 0)
+        + (items.size() > 18 ? (items[18].price + items[18].fee) * items[18].qty : 0)
+        + (items.size() > 19 ? (items[19].price + items[19].fee) * items[19].qty : 0);
+    }
+
     function hasValidOrderShape(orderId) {
       return request.resource.data.keys().hasAll([
           'code', 'buyer', 'wa', 'payMethod', 'statusIndex', 'items', 'total', 'createdAt'
         ])
         && request.resource.data.keys().hasOnly([
-          'code', 'buyer', 'wa', 'payMethod', 'statusIndex', 'items', 'total', 'createdAt'
+          'code', 'buyer', 'wa', 'payMethod', 'statusIndex', 'statusVersion',
+          'items', 'total', 'createdAt'
         ])
+        && (!request.resource.data.keys().hasAny(['statusVersion'])
+          || request.resource.data.statusVersion == 2)
         && request.resource.data.code == orderId
         && (orderId.matches('JT-[A-HJ-NP-Z2-9]{8}') || orderId.matches('JT-[A-F0-9]{32}'))
         && request.resource.data.buyer is string
         && request.resource.data.buyer.size() >= 1
         && request.resource.data.buyer.size() <= 80
         && request.resource.data.wa is string
-        && request.resource.data.wa.size() <= 16
+        && (
+          request.resource.data.wa == '-'
+          || request.resource.data.wa.matches('62[0-9]{8,13}')
+        )
         && request.resource.data.payMethod in ['Mandiri', 'Antarbank', 'E-Wallet']
         && request.resource.data.statusIndex == 0
-        && request.resource.data.items is list
-        && request.resource.data.items.size() >= 1
-        && request.resource.data.items.size() <= 20
+        && hasValidOrderItems(request.resource.data.items)
         && request.resource.data.total is number
         && request.resource.data.total > 0
         && request.resource.data.total <= 100000000
+        && request.resource.data.total == orderItemsTotal(request.resource.data.items)
         && request.resource.data.createdAt == request.time;
     }
 
@@ -70,10 +157,17 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['statusIndex', 'updatedAt'])
+          .hasOnly(['statusIndex', 'statusVersion', 'updatedAt'])
         && request.resource.data.statusIndex is int
         && request.resource.data.statusIndex >= 0
-        && request.resource.data.statusIndex <= 3;
+        && (
+          (request.resource.data.keys().hasAny(['statusVersion'])
+            && request.resource.data.statusVersion == 2)
+          || (!request.resource.data.keys().hasAny(['statusVersion'])
+            && request.resource.data.statusIndex <= 3)
+        )
+        && request.resource.data.statusIndex <= 5
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 

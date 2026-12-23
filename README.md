@@ -16,15 +16,23 @@ membatasi pembacaan/pembaruan pesanan ke UID admin.
    membuat akun admin berbeda, ganti UID di kedua file dengan UID baru yang sama.
 4. Buat database Cloud Firestore, lalu pasang isi `firestore.rules` lewat tab
    **Rules** di Firebase Console dan publikasikan rules tersebut.
-5. Untuk mengurangi pesanan otomatis, daftarkan aplikasi di **App Check** memakai
-   reCAPTCHA v3, isi `APP_CHECK_SITE_KEY` di `index.html`, lalu aktifkan enforcement
-   untuk Firestore setelah token berhasil diverifikasi.
+5. App Check saat ini opsional dan belum diwajibkan. Jika kelak mengaktifkannya,
+   siapkan provider web yang didukung App Check, isi site key di `index.html`,
+   uji token terlebih dahulu, lalu aktifkan enforcement untuk Firestore.
 6. Hosting aplikasi harus menggunakan HTTPS. Setelah menyiapkan aplikasi, uji dengan
    akun lain: akun tersebut tidak boleh bisa membaca daftar pesanan atau mengubah
    status.
 
 Menu katalog dapat ditambah, diedit, dan dihapus dari halaman `#admin` setelah login.
 Data menu tersimpan di koleksi Firestore `menuItems` dan dapat dibaca pelanggan.
+Pratinjau panel admin dengan data contoh tersedia di `?demo=admin` (atau `#admin-demo`)
+dan tidak mengubah data Firebase. Untuk mengaktifkan tombol kirim rekap supplier, isi nomor WhatsApp
+supplier pada konstanta `SUPPLIER_WA` di `index.html` dengan format `62...`.
+App Check saat ini opsional dan belum diwajibkan; sebelum menerima order nyata,
+publikasikan serta uji Firestore Rules. Tanpa App Check, aturan bentuk item dan
+perhitungan total tetap berlaku, tetapi tidak ada perlindungan rate-limit anti-bot.
+Harga item tetap berasal dari browser; untuk mencegah manipulasi harga secara kuat,
+pindahkan pembuatan order ke backend tepercaya sebelum menerima pembayaran nyata.
 
 SDK Firebase dimuat dari CDN versi yang dipatok di `index.html`. Konfigurasi web
 Firebase bukan rahasia; **jangan pernah menaruh service-account key atau kata sandi
