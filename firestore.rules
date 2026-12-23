@@ -12,7 +12,7 @@ service cloud.firestore {
           'offerId', 'name', 'supplierId', 'supplier', 'price', 'fee', 'qty', 'note'
         ])
         && item.keys().hasOnly([
-          'offerId', 'name', 'supplierId', 'supplier', 'price', 'fee', 'qty', 'note'
+          'offerId', 'name', 'supplierId', 'supplier', 'supplierWa', 'price', 'fee', 'qty', 'note'
         ])
         && item.offerId is string
         && item.offerId.size() >= 1
@@ -35,6 +35,16 @@ service cloud.firestore {
         && item.qty is int
         && item.qty >= 1
         && item.qty <= 99
+        && (
+          !item.keys().hasAny(['supplierWa'])
+          || (
+            item.supplierWa is string
+            && (
+              item.supplierWa == ''
+              || item.supplierWa.matches('62[0-9]{8,13}')
+            )
+          )
+        )
         && item.note is string
         && item.note.size() <= 200;
     }
@@ -124,7 +134,7 @@ service cloud.firestore {
         ])
         && request.resource.data.keys().hasOnly([
           'name', 'category', 'supplierId', 'price', 'fee', 'eta', 'quota', 'icon',
-          'createdAt', 'updatedAt'
+          'supplierWa', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 1
@@ -133,6 +143,16 @@ service cloud.firestore {
         && request.resource.data.category.size() >= 1
         && request.resource.data.category.size() <= 40
         && request.resource.data.supplierId in ['s1', 's2', 's3']
+        && (
+          !request.resource.data.keys().hasAny(['supplierWa'])
+          || (
+            request.resource.data.supplierWa is string
+            && (
+              request.resource.data.supplierWa == ''
+              || request.resource.data.supplierWa.matches('62[0-9]{8,13}')
+            )
+          )
+        )
         && request.resource.data.price is number
         && request.resource.data.price >= 1
         && request.resource.data.price <= 1000000

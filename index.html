@@ -440,6 +440,9 @@
                         <option value="s3">Kedai Es Berkah</option>
                       </select>
                     </label>
+                    <label>WhatsApp Supplier
+                      <input class="field" id="menuSupplierWa" maxlength="16" placeholder="62812xxxxxxxx" />
+                    </label>
                     <label>Harga
                       <input class="field" id="menuPrice" type="number" min="1" max="1000000" required placeholder="5000" />
                     </label>
@@ -765,9 +768,17 @@ function normalizeIndonesianPhone(value) {
           const name = item.supplier || SUPPLIERS[supplierId] || 'Supplier tidak diketahui';
           const key = supplierId || name;
           if (!suppliers.has(key)) {
-            suppliers.set(key, { id: supplierId, name, qty: 0, products: new Map(), orders: new Set() });
+            suppliers.set(key, {
+              id: supplierId,
+              name,
+              wa: item.supplierWa || SUPPLIER_WA[supplierId] || '',
+              qty: 0,
+              products: new Map(),
+              orders: new Set()
+            });
           }
           const supplier = suppliers.get(key);
+          if (item.supplierWa) supplier.wa = item.supplierWa;
           const productName = String(item.name || 'Produk');
           supplier.qty += qty;
           supplier.products.set(productName, (supplier.products.get(productName) || 0) + qty);
@@ -788,7 +799,7 @@ function normalizeIndonesianPhone(value) {
                 ...[...supplier.products].map(([name, qty]) => `- ${name}: ${qty} pcs`),
                 `Total qty: ${supplier.qty}`
               ].join('\n');
-              const phone = normalizeIndonesianPhone(SUPPLIER_WA[supplier.id] || '');
+              const phone = normalizeIndonesianPhone(supplier.wa || SUPPLIER_WA[supplier.id] || '');
               const waCell = demo
                 ? `<button class="btn ghost sm" type="button" data-demo-wa-supplier="${escapeHtml(supplier.name)}"><span class="admin-wa-icon">WA</span> Kirim rekap</button>`
                 : /^62\d{8,13}$/.test(phone)
@@ -890,6 +901,8 @@ function normalizeIndonesianPhone(value) {
         if (!snapshot.empty) {
           PRODUCTS = snapshot.docs.map(doc => {
             const menu = doc.data();
+            const supplierWa = normalizeIndonesianPhone(menu.supplierWa || SUPPLIER_WA[menu.supplierId] || '');
+            if (/^62\d{8,13}$/.test(supplierWa)) SUPPLIER_WA[menu.supplierId] = supplierWa;
             const offerId = `o-${doc.id}`;
             return {
               id: doc.id,
@@ -900,6 +913,7 @@ function normalizeIndonesianPhone(value) {
               offers: [{
                 id: offerId,
                 supplierId: menu.supplierId,
+                supplierWa,
                 price: Number(menu.price),
                 fee: Number(menu.fee),
                 eta: menu.eta
@@ -919,6 +933,7 @@ function normalizeIndonesianPhone(value) {
       document.getElementById('adminMenuForm').reset();
       document.getElementById('menuDocumentId').value = '';
       document.getElementById('menuFee').value = '0';
+      document.getElementById('menuSupplierWa').value = '';
       document.getElementById('saveMenuBtn').textContent = 'Tambah Menu';
       document.getElementById('cancelMenuEditBtn').classList.add('hidden');
     }
@@ -932,13 +947,14 @@ function normalizeIndonesianPhone(value) {
         list.innerHTML = snapshot.empty
           ? '<p class="muted">Belum ada menu. Menu bawaan masih ditampilkan di katalog.</p>'
           : `<table>
-              <thead><tr><th>Menu</th><th>Kategori</th><th>Supplier</th><th>Harga</th><th>Fee</th><th>Kuota</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>Menu</th><th>Kategori</th><th>Supplier</th><th>WhatsApp Supplier</th><th>Harga</th><th>Fee</th><th>Kuota</th><th>Aksi</th></tr></thead>
               <tbody>${snapshot.docs.map(doc => {
                 const menu = doc.data();
                 return `<tr>
                   <td><strong>${escapeHtml(menu.name)}</strong><br><span class="muted">${escapeHtml(menu.eta)}</span></td>
                   <td>${escapeHtml(menu.category)}</td>
                   <td>${escapeHtml(SUPPLIERS[menu.supplierId] || menu.supplierId)}</td>
+                  <td>${escapeHtml(menu.supplierWa || SUPPLIER_WA[menu.supplierId] || '-')}</td>
                   <td>${fmt(Number(menu.price) + Number(menu.fee))}</td>
                   <td>${fmt(Number(menu.fee))}</td>
                   <td>${escapeHtml(menu.quota)}</td>
@@ -1236,7 +1252,8 @@ function normalizeIndonesianPhone(value) {
       if (existing) existing.qty += 1;
       else state.cart.push({
         offerId: offer.id, name: modalProduct.name, supplierId: offer.supplierId,
-        supplier: SUPPLIERS[offer.supplierId], price: offer.price, fee: offer.fee, qty: 1, note
+        supplier: SUPPLIERS[offer.supplierId], supplierWa: offer.supplierWa || SUPPLIER_WA[offer.supplierId] || '',
+        price: offer.price, fee: offer.fee, qty: 1, note
       });
       save(); renderCart(); closeOverlays(); toast('Masuk ke keranjang');
     });
@@ -1324,6 +1341,11 @@ function normalizeIndonesianPhone(value) {
       const name = document.getElementById('menuName').value.trim();
       const category = document.getElementById('menuCategory').value.trim();
       const supplierId = document.getElementById('menuSupplier').value;
+      const supplierWaInput = document.getElementById('menuSupplierWa').value.trim();
+      const supplierWa = normalizeIndonesianPhone(supplierWaInput);
+      if (supplierWaInput && !/^62\d{8,13}$/.test(supplierWa)) {
+        return setAdminMessage('Format WhatsApp supplier tidak valid. Gunakan 62... atau 08...', true);
+      }
       const price = Number(document.getElementById('menuPrice').value);
       const fee = Number(document.getElementById('menuFee').value);
       const eta = document.getElementById('menuEta').value.trim();
@@ -1338,7 +1360,7 @@ function normalizeIndonesianPhone(value) {
       button.disabled = true;
       try {
         const menuData = {
-          name, category, supplierId, price, fee, eta, quota, icon,
+          name, category, supplierId, supplierWa: supplierWa || '', price, fee, eta, quota, icon,
           updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         };
         if (menuDocumentId) {
@@ -1376,6 +1398,7 @@ function normalizeIndonesianPhone(value) {
           document.getElementById('menuName').value = menu.name || '';
           document.getElementById('menuCategory').value = menu.category || '';
           document.getElementById('menuSupplier').value = menu.supplierId || 's1';
+          document.getElementById('menuSupplierWa').value = menu.supplierWa || SUPPLIER_WA[menu.supplierId] || '';
           document.getElementById('menuPrice').value = menu.price || '';
           document.getElementById('menuFee').value = menu.fee ?? 0;
           document.getElementById('menuEta').value = menu.eta || '';

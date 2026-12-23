@@ -28,6 +28,8 @@ Data menu tersimpan di koleksi Firestore `menuItems` dan dapat dibaca pelanggan.
 Pratinjau panel admin dengan data contoh tersedia di `?demo=admin` (atau `#admin-demo`)
 dan tidak mengubah data Firebase. Untuk mengaktifkan tombol kirim rekap supplier, isi nomor WhatsApp
 supplier pada konstanta `SUPPLIER_WA` di `index.html` dengan format `62...`.
+Nomor juga dapat disimpan melalui **Kelola Produk** pada halaman admin dengan mengisi
+kolom **WhatsApp Supplier**; perubahan akan dipakai oleh rekap order supplier.
 App Check saat ini opsional dan belum diwajibkan; sebelum menerima order nyata,
 publikasikan serta uji Firestore Rules. Tanpa App Check, aturan bentuk item dan
 perhitungan total tetap berlaku, tetapi tidak ada perlindungan rate-limit anti-bot.
