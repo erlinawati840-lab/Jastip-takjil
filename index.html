@@ -264,6 +264,11 @@
     .admin-menu-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 16px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #fbfcfb; }
     .admin-menu-form label { display: grid; gap: 7px; font-size: .82rem; font-weight: 700; }
     .admin-menu-form .wide { grid-column: span 2; }
+    .menu-icon-picker { grid-column: 1 / -1; display: grid; gap: 8px; }
+    .menu-icon-options { display: flex; flex-wrap: wrap; gap: 8px; }
+    .menu-icon-option { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); cursor: pointer; font: inherit; }
+    .menu-icon-option[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); }
+    .menu-icon-option-emoji { font-size: 1.2rem; }
     .admin-menu-list { overflow-x: auto; margin-top: 12px; }
     .admin-menu-list table { min-width: 800px; }
     .admin-section-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-top: 28px; }
@@ -458,6 +463,13 @@
                     <label>Ikon
                       <input class="field" id="menuIcon" maxlength="8" placeholder="🥟" />
                     </label>
+                    <label class="wide">Cari ikon berdasarkan menu atau kategori
+                      <input class="field" id="menuIconSearch" maxlength="60" placeholder="Contoh: gorengan atau nasi padang" autocomplete="off" />
+                    </label>
+                    <div class="menu-icon-picker">
+                      <div class="muted" id="menuIconHelp" aria-live="polite">Pilih ikon yang disarankan atau ketik emoji sendiri.</div>
+                      <div class="menu-icon-options" id="menuIconSuggestions" role="group" aria-label="Ikon yang disarankan"></div>
+                    </div>
                     <div style="grid-column:1/-1; display:flex; gap:8px;">
                       <button class="btn sm" id="saveMenuBtn" type="submit">Tambah Menu</button>
                       <button class="btn outline sm hidden" id="cancelMenuEditBtn" type="button">Batal Edit</button>
@@ -544,6 +556,19 @@
       'Selesai'
     ];
     const ICONS = { p1: '🥟', p2: '🍧', p3: '🍮' };
+    const MENU_ICON_SUGGESTIONS = [
+      { icon: '🥟', label: 'Gorengan', keywords: 'gorengan risol bakwan martabak lumpia pastel tahu tempe cireng pisang goreng' },
+      { icon: '🍛', label: 'Nasi & lauk', keywords: 'nasi padang rendang lauk ayam daging masakan utama' },
+      { icon: '🍗', label: 'Ayam', keywords: 'ayam goreng ayam bakar unggas' },
+      { icon: '🍢', label: 'Sate & tusuk', keywords: 'sate satean tusuk bakso' },
+      { icon: '🍜', label: 'Mi & sup', keywords: 'mie mi bakmi soto sup ramen' },
+      { icon: '🍞', label: 'Roti', keywords: 'roti donat pastry' },
+      { icon: '🍰', label: 'Kue', keywords: 'kue cake bolu jajanan manis' },
+      { icon: '🍮', label: 'Puding', keywords: 'puding agar agar dessert' },
+      { icon: '🍧', label: 'Es & pencuci mulut', keywords: 'es es buah es krim dessert dingin' },
+      { icon: '🥤', label: 'Minuman', keywords: 'minuman jus teh kopi susu' },
+      { icon: '🍱', label: 'Menu umum', keywords: 'umum makanan menu' }
+    ];
     const SUPPLIERS = { s1: 'Lapak Bu Sari', s2: 'Dapur Mba Ani', s3: 'Kedai Es Berkah' };
     const SUPPLIER_WA = { s1: '', s2: '', s3: '' };
     const DEMO_PRODUCTS = [
@@ -936,6 +961,33 @@ function normalizeIndonesianPhone(value) {
       document.getElementById('menuSupplierWa').value = '';
       document.getElementById('saveMenuBtn').textContent = 'Tambah Menu';
       document.getElementById('cancelMenuEditBtn').classList.add('hidden');
+      renderMenuIconSuggestions();
+    }
+
+    function renderMenuIconSuggestions() {
+      const search = document.getElementById('menuIconSearch').value.trim().toLocaleLowerCase('id');
+      const query = search
+        || document.getElementById('menuCategory').value.trim().toLocaleLowerCase('id')
+        || document.getElementById('menuName').value.trim().toLocaleLowerCase('id');
+      const terms = query.split(/\s+/).filter(Boolean);
+      const matchingIcons = terms.length
+        ? MENU_ICON_SUGGESTIONS.filter(item => {
+          const searchableText = `${item.label} ${item.keywords}`.toLocaleLowerCase('id');
+          return terms.every(term => searchableText.includes(term));
+        })
+        : MENU_ICON_SUGGESTIONS.slice(0, 5);
+      const suggestions = matchingIcons.length
+        ? matchingIcons
+        : MENU_ICON_SUGGESTIONS.filter(item => ['🍛', '🍱'].includes(item.icon));
+      const selectedIcon = document.getElementById('menuIcon').value.trim();
+      document.getElementById('menuIconSuggestions').innerHTML = suggestions.map(item => `
+        <button class="menu-icon-option" type="button" data-menu-icon="${escapeHtml(item.icon)}" aria-pressed="${selectedIcon === item.icon}">
+          <span class="menu-icon-option-emoji" aria-hidden="true">${escapeHtml(item.icon)}</span>
+          <span>${escapeHtml(item.label)}</span>
+        </button>`).join('');
+      document.getElementById('menuIconHelp').textContent = matchingIcons.length
+        ? 'Pilih ikon yang disarankan atau ketik emoji sendiri.'
+        : 'Belum ada ikon khusus untuk pencarian ini. Ikon umum ditampilkan; kamu juga bisa mengetik emoji sendiri.';
     }
 
     async function renderAdminMenuList() {
@@ -1385,6 +1437,17 @@ function normalizeIndonesianPhone(value) {
       }
     });
 
+    ['menuIconSearch', 'menuName', 'menuCategory'].forEach(id => {
+      document.getElementById(id).addEventListener('input', renderMenuIconSuggestions);
+    });
+    document.getElementById('menuIcon').addEventListener('input', renderMenuIconSuggestions);
+    document.getElementById('menuIconSuggestions').addEventListener('click', event => {
+      const button = event.target.closest('[data-menu-icon]');
+      if (!button) return;
+      document.getElementById('menuIcon').value = button.dataset.menuIcon;
+      renderMenuIconSuggestions();
+    });
+
     document.getElementById('adminMenuList').addEventListener('click', async event => {
       if (!db || !auth.currentUser || auth.currentUser.uid !== ADMIN_UID) return;
       const editButton = event.target.closest('[data-edit-menu]');
@@ -1404,6 +1467,8 @@ function normalizeIndonesianPhone(value) {
           document.getElementById('menuEta').value = menu.eta || '';
           document.getElementById('menuQuota').value = menu.quota || '';
           document.getElementById('menuIcon').value = menu.icon || '';
+          document.getElementById('menuIconSearch').value = '';
+          renderMenuIconSuggestions();
           document.getElementById('saveMenuBtn').textContent = 'Simpan Perubahan';
           document.getElementById('cancelMenuEditBtn').classList.remove('hidden');
           document.getElementById('menuName').focus();
